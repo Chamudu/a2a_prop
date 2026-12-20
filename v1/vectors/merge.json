@@ -1,0 +1,97 @@
+{
+  "description": "Status of one skill applied several times, in order (Section 5.3). NOT_ATTEMPTED before an attempt is superseded; COMPLETED only if every attempt completed.",
+  "cases": [
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_COMPLETED",
+        "SKILL_OUTCOME_STATUS_COMPLETED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_COMPLETED"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_COMPLETED",
+        "SKILL_OUTCOME_STATUS_FAILED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_PARTIAL"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_FAILED",
+        "SKILL_OUTCOME_STATUS_COMPLETED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_PARTIAL"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_PARTIAL",
+        "SKILL_OUTCOME_STATUS_COMPLETED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_PARTIAL"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_FAILED",
+        "SKILL_OUTCOME_STATUS_FAILED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_FAILED"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED",
+        "SKILL_OUTCOME_STATUS_COMPLETED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_COMPLETED"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED",
+        "SKILL_OUTCOME_STATUS_FAILED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_FAILED"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_COMPLETED",
+        "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_PARTIAL"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_FAILED",
+        "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_FAILED"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED",
+        "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_PARTIAL",
+        "SKILL_OUTCOME_STATUS_PARTIAL"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_PARTIAL"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED",
+        "SKILL_OUTCOME_STATUS_PARTIAL"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_PARTIAL"
+    },
+    {
+      "applications": [
+        "SKILL_OUTCOME_STATUS_COMPLETED",
+        "SKILL_OUTCOME_STATUS_FAILED",
+        "SKILL_OUTCOME_STATUS_COMPLETED"
+      ],
+      "result": "SKILL_OUTCOME_STATUS_PARTIAL"
+    }
+  ]
+}

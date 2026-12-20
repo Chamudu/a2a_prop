@@ -1,0 +1,329 @@
+{
+  "description": "Values stored under the extension URI in metadata. valid=false records MUST be rejected as a whole; the task is still processed.",
+  "uri": "https://example.com/a2a/extensions/skill-outcome/v1",
+  "cases": [
+    {
+      "name": "empty record: the agent applied no skills",
+      "value": {
+        "skillOutcomes": []
+      },
+      "valid": true
+    },
+    {
+      "name": "one completed skill with usage",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "flight-search",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "artifactIds": [
+              "a1"
+            ],
+            "usageQuantities": [
+              {
+                "unit": "search",
+                "quantity": 1
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "failed task can hold a completed skill",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "flight-search",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "artifactIds": [
+              "a1"
+            ],
+            "usageQuantities": [
+              {
+                "unit": "search",
+                "quantity": 1
+              }
+            ]
+          },
+          {
+            "skillId": "book-hotel",
+            "status": "SKILL_OUTCOME_STATUS_FAILED"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "fractional quantity",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "translate",
+            "status": "SKILL_OUTCOME_STATUS_PARTIAL",
+            "usageQuantities": [
+              {
+                "unit": "page",
+                "quantity": 2.5
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "zero quantity",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "translate",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "usageQuantities": [
+              {
+                "unit": "page",
+                "quantity": 0
+              }
+            ]
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "unknown fields are ignored",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "note": "x"
+          }
+        ],
+        "future": 1
+      },
+      "valid": true
+    },
+    {
+      "name": "not an object",
+      "value": [],
+      "valid": false
+    },
+    {
+      "name": "missing skillOutcomes",
+      "value": {},
+      "valid": false
+    },
+    {
+      "name": "skillOutcomes not a list",
+      "value": {
+        "skillOutcomes": {}
+      },
+      "valid": false
+    },
+    {
+      "name": "entry not an object",
+      "value": {
+        "skillOutcomes": [
+          "s"
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "missing skillId",
+      "value": {
+        "skillOutcomes": [
+          {
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "empty skillId",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "skillId not a string",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": 1,
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "missing status",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "status without prefix",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "COMPLETED"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "UNSPECIFIED status",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_UNSPECIFIED"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "same skillId twice",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED"
+          },
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_FAILED"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "negative quantity",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "usageQuantities": [
+              {
+                "unit": "u",
+                "quantity": -1
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "quantity as a string",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "usageQuantities": [
+              {
+                "unit": "u",
+                "quantity": "1"
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "quantity as a boolean",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "usageQuantities": [
+              {
+                "unit": "u",
+                "quantity": true
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "quantity missing",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "usageQuantities": [
+              {
+                "unit": "u"
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "same unit twice",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "usageQuantities": [
+              {
+                "unit": "u",
+                "quantity": 1
+              },
+              {
+                "unit": "u",
+                "quantity": 2
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "artifactIds not strings",
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "s",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "artifactIds": [
+              1
+            ]
+          }
+        ]
+      },
+      "valid": false
+    }
+  ]
+}

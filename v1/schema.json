@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/a2a/extensions/skill-outcome/v1/schema.json",
+  "title": "Skill outcome extension v1 (experimental)",
+  "description": "Shapes only. Rules a schema cannot express, such as unique skillId and unit values and declared units, are in spec.md.",
+  "$defs": {
+    "status": {
+      "enum": [
+        "SKILL_OUTCOME_STATUS_COMPLETED",
+        "SKILL_OUTCOME_STATUS_PARTIAL",
+        "SKILL_OUTCOME_STATUS_FAILED",
+        "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED"
+      ]
+    },
+    "unit": { "type": "string", "pattern": "^[a-z*][a-z0-9_.*-]*$", "not": { "const": "status" } },
+    "skillOutcome": {
+      "type": "object",
+      "required": ["skillId", "status"],
+      "properties": {
+        "skillId": { "type": "string", "minLength": 1 },
+        "status": { "$ref": "#/$defs/status" },
+        "artifactIds": { "type": "array", "items": { "type": "string" } },
+        "usageQuantities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["unit", "quantity"],
+            "properties": {
+              "unit": { "type": "string" },
+              "quantity": { "type": "number", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "record": {
+      "description": "The value under the extension URI in TaskStatusUpdateEvent.metadata and Task.metadata.",
+      "type": "object",
+      "required": ["skillOutcomes"],
+      "properties": {
+        "skillOutcomes": { "type": "array", "items": { "$ref": "#/$defs/skillOutcome" } }
+      }
+    },
+    "params": {
+      "description": "AgentExtension.params on the Agent Card.",
+      "type": "object",
+      "properties": {
+        "usageUnits": {
+          "type": "object",
+          "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/unit" }, "uniqueItems": true }
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/record"
+}

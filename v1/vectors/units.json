@@ -1,0 +1,50 @@
+{
+  "description": "Usage unit names on the Agent Card (Section 3).",
+  "cases": [
+    {
+      "name": "valid unit names",
+      "units": [
+        "search",
+        "output_token",
+        "page.v2",
+        "*"
+      ],
+      "valid": true
+    },
+    {
+      "name": "uppercase",
+      "units": [
+        "Search"
+      ],
+      "valid": false
+    },
+    {
+      "name": "reserved name",
+      "units": [
+        "status"
+      ],
+      "valid": false
+    },
+    {
+      "name": "starts with digit",
+      "units": [
+        "1page"
+      ],
+      "valid": false
+    },
+    {
+      "name": "has a space",
+      "units": [
+        "a b"
+      ],
+      "valid": false
+    },
+    {
+      "name": "empty",
+      "units": [
+        ""
+      ],
+      "valid": false
+    }
+  ]
+}

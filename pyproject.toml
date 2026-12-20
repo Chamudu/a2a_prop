@@ -3,11 +3,13 @@ name = "a2a-skill-outcome"
 version = "0.1.0"
 description = "Reference implementation of A2A skill outcomes (a2aproject/A2A#2670) as a data-only extension"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["a2a-sdk>=1.0.3,<2"]
 
 [dependency-groups]
-dev = ["a2a-sdk[http-server,grpc,sqlite]", "hypothesis", "mypy", "pytest>=8", "pytest-asyncio>=0.24", "ruff", "types-protobuf", "uvicorn"]
+dev = ["a2a-sdk[http-server,grpc,sqlite]", "hypothesis", "jsonschema", "mypy", "pytest>=8", "pytest-asyncio>=0.24", "ruff", "types-protobuf", "uvicorn"]
 
 [build-system]
 requires = ["hatchling"]

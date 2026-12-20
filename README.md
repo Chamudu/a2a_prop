@@ -10,7 +10,12 @@ It implements the issue's *extension* alternative, so it runs on the released
 §3.2.10 of the draft spec change linked from the issue.
 It is experimental and not an official A2A extension.
 
-See [FINDINGS.md](FINDINGS.md) for test results and open questions about the draft.
+| | |
+| --- | --- |
+| [`v1/spec.md`](v1/spec.md) | The extension's specification |
+| [`v1/schema.json`](v1/schema.json), [`v1/vectors/`](v1/vectors/) | JSON Schema and shared test cases for any implementation |
+| [`FINDINGS.md`](FINDINGS.md) | Test results and open questions about the draft |
+| [`interop/`](interop/) | Official samples, JavaScript and Go clients, conformance kit, metering gateway |
 
 ## Try it
 
@@ -93,7 +98,7 @@ In `TaskStatusUpdateEvent.metadata`, which the SDK also merges into `Task.metada
 
 ## Choices the draft does not settle
 
-The author's extension draft is not public, so these are this implementation's own:
+The author's extension draft is not public, so these are this implementation's own. [`v1/spec.md`](v1/spec.md) states them as rules.
 
 - **The URI is a placeholder** (`EXTENSION_URI`). The official prefix is reserved by A2A governance.
 - **The record is wrapped** in an object with a `skillOutcomes` key, so fields can be added later.
@@ -109,3 +114,7 @@ The author's extension draft is not public, so these are this implementation's o
 - The optional `A2A-Skill-Outcome` response header, which is still under discussion.
 - Agent Card snapshots or digests. `meter()` takes whichever card you pass it.
 - Signing or verifying claims, which the draft leaves out of scope.
+
+## Licence
+
+Apache 2.0, the licence A2A requires for official extensions. See [LICENSE](LICENSE).

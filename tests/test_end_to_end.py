@@ -8,6 +8,7 @@ from a2a.client import ClientConfig, create_client
 from a2a.server.agent_execution import RequestContext
 from a2a.server.context import ServerCallContext
 from a2a.server.events import EventQueue
+from a2a.server.tasks import TaskUpdater
 from a2a.types import (
     CancelTaskRequest,
     GetTaskRequest,
@@ -23,6 +24,7 @@ from a2a_skill_outcome import (
     OutcomeStatus,
     SkillOutcomeError,
     SkillOutcomeUpdater,
+    declare,
     read_record,
 )
 
@@ -192,3 +194,57 @@ def test_outcome_of_a_since_removed_skill_is_kept():
 def test_malformed_stored_record_does_not_block_the_task():
     u = updater(task=stored("junk"))
     assert (u.active, u.outcomes) == (False, [])
+
+
+async def published(updater):
+    """Return the events an updater has queued."""
+    events = []
+    while not updater.event_queue.queue.empty():
+        events.append(await updater.event_queue.dequeue_event())
+    return events
+
+
+async def test_other_metadata_is_kept():
+    u = updater()
+    await u.update_status(TaskState.TASK_STATE_WORKING, metadata={"mine": 1})
+    (event,) = await published(u)
+    assert event.metadata["mine"] == 1
+    assert read_record(event) == []
+
+
+async def test_new_task_starts_with_an_empty_record_only_if_active():
+    message = request("hi", "t", "c").message
+    assert read_record(updater().new_task(message)) == []
+    card = build_card()
+    del card.capabilities.extensions[:]
+    assert read_record(updater(card).new_task(message)) is None
+
+
+async def test_artifacts_of_the_stored_task_can_be_linked():
+    task = stored({"skillOutcomes": []})
+    task.artifacts.add(artifact_id="earlier")
+    u = updater(task=task)
+    u.record("flight-search", C, ["earlier"])
+    assert u.outcomes[0].artifact_ids == ("earlier",)
+
+
+async def test_parameters_added_by_a_later_sdk_are_passed_on(monkeypatch):
+    seen = {}
+
+    async def update_status(self, state, message, timestamp, metadata, **kwargs):
+        seen.update(kwargs)
+
+    monkeypatch.setattr(TaskUpdater, "update_status", update_status)
+    await updater().update_status(TaskState.TASK_STATE_WORKING, brand_new=1)
+    assert seen == {"brand_new": 1}
+
+
+def test_outcomes_cannot_be_declared_twice():
+    with pytest.raises(SkillOutcomeError, match="already"):
+        declare(build_card())
+
+
+def test_metadata_without_a_record():
+    task = Task()
+    task.metadata.update({"mine": 1})
+    assert read_record(task) is None

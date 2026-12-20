@@ -128,7 +128,13 @@ def test_meter_without_a_record_knows_nothing():
 
 @pytest.mark.parametrize(
     "units",
-    [{"nope": ["x"]}, {"flight-search": ["Search"]}, {"flight-search": ["status"]}],
+    [
+        {"nope": ["x"]},
+        {"flight-search": ["Search"]},
+        {"flight-search": ["status"]},
+        {"flight-search": "search"},
+        {"flight-search": [3]},
+    ],
 )
 def test_declare_rejects_bad_units(units):
     card = build_card()

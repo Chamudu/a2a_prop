@@ -1,0 +1,96 @@
+{
+  "description": "Readings a consumer derives from a record and the Agent Card the task started under (Section 7). claim=null means no claim.",
+  "card": {
+    "skills": [
+      "flight-search",
+      "book-hotel",
+      "currency-convert"
+    ],
+    "usageUnits": {
+      "flight-search": [
+        "search"
+      ],
+      "book-hotel": [
+        "booking"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "no record: every skill is unknown",
+      "record": null,
+      "readings": [
+        {
+          "skillId": "flight-search",
+          "claim": null,
+          "unverifiable": []
+        },
+        {
+          "skillId": "book-hotel",
+          "claim": null,
+          "unverifiable": []
+        },
+        {
+          "skillId": "currency-convert",
+          "claim": null,
+          "unverifiable": []
+        }
+      ]
+    },
+    {
+      "name": "missing is unknown, not NOT_ATTEMPTED; extra skills and units are unverifiable",
+      "record": {
+        "skillOutcomes": [
+          {
+            "skillId": "flight-search",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+            "usageQuantities": [
+              {
+                "unit": "search",
+                "quantity": 1
+              },
+              {
+                "unit": "mile",
+                "quantity": 9
+              }
+            ]
+          },
+          {
+            "skillId": "book-hotel",
+            "status": "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED"
+          },
+          {
+            "skillId": "removed-skill",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED"
+          }
+        ]
+      },
+      "readings": [
+        {
+          "skillId": "flight-search",
+          "claim": "SKILL_OUTCOME_STATUS_COMPLETED",
+          "unverifiable": [
+            "unit 'mile' is not declared"
+          ]
+        },
+        {
+          "skillId": "book-hotel",
+          "claim": "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED",
+          "unverifiable": []
+        },
+        {
+          "skillId": "currency-convert",
+          "claim": null,
+          "unverifiable": []
+        },
+        {
+          "skillId": "removed-skill",
+          "claim": "SKILL_OUTCOME_STATUS_COMPLETED",
+          "unverifiable": [
+            "skill is not on the card"
+          ]
+        }
+      ]
+    }
+  ]
+}
