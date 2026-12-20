@@ -1,0 +1,111 @@
+# a2a-skill-outcome
+
+A Python reference implementation of **skill outcomes**, proposed in
+[a2aproject/A2A#2670](https://github.com/a2aproject/A2A/issues/2670): an agent
+reports which of its advertised skills a task delivered, with what result and
+how much usage.
+
+It implements the issue's *extension* alternative, so it runs on the released
+`a2a-sdk` (tested on 1.0.3 to 1.4.1) with no protocol changes. The rules follow
+§3.2.10 of the draft spec change linked from the issue.
+It is experimental and not an official A2A extension.
+
+See [FINDINGS.md](FINDINGS.md) for test results and open questions about the draft.
+
+## Try it
+
+```sh
+uv sync
+uv run python examples/travel_agent.py
+uv run pytest
+```
+
+The demo task ends in `FAILED`, yet the record shows the flight search was delivered:
+
+```text
+What a gateway can meter from the last update:
+  flight-search: COMPLETED {'search': 1.0}
+  book-hotel: FAILED {}
+  currency-convert: unknown (no claim)
+```
+
+## Use it
+
+**Agent:** declare the extension on the card, then use `SkillOutcomeUpdater` in
+place of `TaskUpdater`.
+
+```python
+declare(card, {"flight-search": ["search"]})
+
+# In AgentExecutor.execute():
+updater = SkillOutcomeUpdater(event_queue, context, card)
+await event_queue.enqueue_event(updater.new_task(context.message))
+await updater.add_artifact([Part(text="...")], "flights")
+updater.record("flight-search", OutcomeStatus.COMPLETED, ["flights"], {"search": 1})
+await updater.complete()
+```
+
+- `record()` adds one application of a skill to any earlier ones.
+- `replace()` overwrites the entry, for progress within a single application.
+- Both are sent with the next status update. Call `start_work()` to publish at once.
+- In `cancel()`, reuse the running updater if there is one, as the example does.
+  A new updater restores only what was published.
+
+**Client:** ask for the extension in `A2A-Extensions` (see `opt_in()` in the
+example), then read the last update.
+
+```python
+outcomes = read_record(event)  # also accepts a Task; None means no record
+for reading in meter(card_at_task_start, outcomes):
+    ...
+```
+
+`reading.claim` is `None` when the agent said nothing about a skill. That is
+unknown, not `NOT_ATTEMPTED`. Every claim is the agent's own report, not evidence.
+
+## Wire format
+
+On the Agent Card, in `capabilities.extensions`:
+
+```json
+{
+  "uri": "https://example.com/a2a/extensions/skill-outcome/v1",
+  "params": { "usageUnits": { "flight-search": ["search"] } }
+}
+```
+
+In `TaskStatusUpdateEvent.metadata`, which the SDK also merges into `Task.metadata`:
+
+```json
+{
+  "https://example.com/a2a/extensions/skill-outcome/v1": {
+    "skillOutcomes": [
+      {
+        "skillId": "flight-search",
+        "status": "SKILL_OUTCOME_STATUS_COMPLETED",
+        "artifactIds": ["flights"],
+        "usageQuantities": [{ "unit": "search", "quantity": 1 }]
+      }
+    ]
+  }
+}
+```
+
+## Choices the draft does not settle
+
+The author's extension draft is not public, so these are this implementation's own:
+
+- **The URI is a placeholder** (`EXTENSION_URI`). The official prefix is reserved by A2A governance.
+- **The record is wrapped** in an object with a `skillOutcomes` key, so fields can be added later.
+- **Opt-in:** outcomes are sent only if the client requests the extension. Once a
+  task has a record, later turns keep it current without a new request. If the
+  client first opts in partway through a task, earlier turns are missing.
+- **Combining results:** the draft says only that repeated applications are
+  `COMPLETED` if all of them completed. Here, any other mix in which something was
+  delivered is `PARTIAL`, and an earlier `NOT_ATTEMPTED` is superseded once the skill runs.
+
+## Not implemented
+
+- The optional `A2A-Skill-Outcome` response header, which is still under discussion.
+- Agent Card snapshots or digests. `meter()` takes whichever card you pass it.
+- Signing or verifying claims, which the draft leaves out of scope.
