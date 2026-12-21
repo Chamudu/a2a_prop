@@ -47,7 +47,8 @@ class SkillOutcomeUpdater(TaskUpdater):
         Args:
             event_queue: The queue passed to the agent executor.
             context: The request context passed to the agent executor.
-            card: A card the client can retrieve. Only its skills can be reported.
+            card: The Agent Card in effect when the task was created. Only its
+                skills can be reported.
             **kwargs: Passed on to `TaskUpdater`.
         """
         if not context.task_id or not context.context_id:

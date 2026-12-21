@@ -71,6 +71,7 @@ the first rule and dropping it breaks the second.
 - **Answer here:** keep it, log a warning, and refuse new work under the removed skill. `meter()` marks it unverifiable for the consumer. Dropping it would hide work that was delivered.
 - **Tested:** `test_outcome_of_a_since_removed_skill_is_kept`, `test_meter_keeps_unknown_apart_from_not_attempted`.
 - **Suggestion:** require the skill to be on the card *when the outcome was recorded*.
+- **Update (21 December 2026):** the draft now checks outcomes against the Agent Card in effect when the task was created, which resolves this. This implementation follows it.
 
 ### 4. Core cannot say "no skills were applied"
 

@@ -147,8 +147,8 @@ When the extension is active for a task, the agent:
 3. SHOULD include the record, empty if necessary, in the initial `Task` it creates, so
    that a task cancelled before its first status update still carries one.
 4. MUST NOT list the same `skillId` twice, and MUST NOT list a unit twice in one entry.
-5. MUST use, for each new outcome, only skills on an Agent Card the client can retrieve
-   at the time, and only units declared for that skill. Internal skills MUST NOT appear.
+5. MUST use only skills, and units declared for them, in the Agent Card the client
+   could retrieve when the task was created. Internal skills MUST NOT appear.
 6. MUST NOT remove an outcome because its skill or unit was later removed from the card.
    The outcome was valid when it was recorded, and the record must stay complete.
 7. MUST reference in `artifactIds` only artifacts of the same task.
