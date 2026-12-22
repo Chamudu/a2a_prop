@@ -38,7 +38,8 @@
       "type": "object",
       "required": ["skillOutcomes"],
       "properties": {
-        "skillOutcomes": { "type": "array", "items": { "$ref": "#/$defs/skillOutcome" } }
+        "skillOutcomes": { "type": "array", "items": { "$ref": "#/$defs/skillOutcome" } },
+        "recordedAt": { "type": "string", "format": "date-time" }
       }
     },
     "params": {

@@ -6,9 +6,15 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from a2a.types import AgentCard, StreamResponse, Task, TaskStatusUpdateEvent
+from google.protobuf.timestamp_pb2 import Timestamp
 
 from a2a_skill_outcome.card import EXTENSION_URI, usage_units
-from a2a_skill_outcome.record import SkillOutcome, parse_record, struct_get
+from a2a_skill_outcome.record import (
+    RECORDED_AT_KEY,
+    SkillOutcome,
+    parse_record,
+    struct_get,
+)
 
 
 def read_record(
@@ -36,6 +42,34 @@ def read_record(
     if EXTENSION_URI not in source.metadata.fields:
         return None
     return parse_record(struct_get(source.metadata, EXTENSION_URI))
+
+
+def is_stale(task: Task) -> bool | None:
+    """Say whether a task's status changed after its record was published.
+
+    This happens when something other than the agent writes the status, as the
+    SDK does when agent code crashes. The record then still holds what was
+    reported before, but it is not the final outcome.
+
+    Returns:
+        True or False, or None if the task has no record, or the record has no
+        usable time.
+
+    Raises:
+        SkillOutcomeError: The record is malformed.
+    """
+    value = struct_get(task.metadata, EXTENSION_URI)
+    recorded_at = value.get(RECORDED_AT_KEY) if isinstance(value, dict) else None
+    if not isinstance(recorded_at, str):
+        return None
+    stamp = Timestamp()
+    try:
+        stamp.FromJsonString(recorded_at)
+    except ValueError:
+        return None
+    # The agent writes both times together, so a status without one isn't its own.
+    # Older SDKs, such as 1.2.0, leave it out when they write FAILED after a crash.
+    return stamp != task.status.timestamp
 
 
 @dataclass(frozen=True)

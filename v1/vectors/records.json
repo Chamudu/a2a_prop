@@ -10,6 +10,19 @@
       "valid": true
     },
     {
+      "name": "with the time of its status",
+      "valid": true,
+      "value": {
+        "skillOutcomes": [
+          {
+            "skillId": "flight-search",
+            "status": "SKILL_OUTCOME_STATUS_COMPLETED"
+          }
+        ],
+        "recordedAt": "2026-12-22T04:30:00Z"
+      }
+    },
+    {
       "name": "one completed skill with usage",
       "value": {
         "skillOutcomes": [

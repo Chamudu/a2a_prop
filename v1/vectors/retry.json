@@ -1,0 +1,62 @@
+{
+  "description": "One skill recorded in steps (Section 5.3). `apply` is a new application. `retry` is another try at the work of the step before it: its status replaces that step's status, and usage is always added. Usage is what that step alone used.",
+  "cases": [
+    {
+      "name": "work done, then the result is lost",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } }
+    },
+    {
+      "name": "retry does the work again",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 2 } }
+    },
+    {
+      "name": "retry only sends the saved result",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": {} }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+    },
+    {
+      "name": "fails before any work",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": {} }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": {} }
+    },
+    {
+      "name": "retry keeps an earlier, separate application",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } },
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 3 } }
+    },
+    {
+      "name": "retry of one application does not hide another that failed",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_PARTIAL", "usage": { "search": 3 } }
+    },
+    {
+      "name": "retries that keep failing",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 3 } }
+    }
+  ]
+}

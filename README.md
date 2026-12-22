@@ -51,8 +51,10 @@ await updater.complete()
 ```
 
 - `record()` adds one application of a skill to any earlier ones.
-- `replace()` overwrites the entry, for progress within a single application.
-- Both are sent with the next status update. Call `start_work()` to publish at once.
+- `retry()` records another try at failed work: the new status replaces the failed
+  one, and usage is added.
+- `replace()` overwrites the entry with new totals, for progress within a single application.
+- All are sent with the next status update. Call `start_work()` to publish at once.
 - In `cancel()`, reuse the running updater if there is one, as the example does.
   A new updater restores only what was published.
 
@@ -67,6 +69,11 @@ for reading in meter(card_at_task_start, outcomes):
 
 `reading.claim` is `None` when the agent said nothing about a skill. That is
 unknown, not `NOT_ATTEMPTED`. Every claim is the agent's own report, not evidence.
+
+If an agent crashes, the SDK ends the task without a new record. `is_stale(task)` is
+then true: the record holds what was reported before the crash, not the final outcome.
+Work recorded since the last status update is lost, so agents should catch their own
+errors and end with `failed()`, which sends the full record.
 
 ## Wire format
 
@@ -91,7 +98,8 @@ In `TaskStatusUpdateEvent.metadata`, which the SDK also merges into `Task.metada
         "artifactIds": ["flights"],
         "usageQuantities": [{ "unit": "search", "quantity": 1 }]
       }
-    ]
+    ],
+    "recordedAt": "2026-12-22T04:30:00Z"
   }
 }
 ```
@@ -108,6 +116,10 @@ The author's extension draft is not public, so these are this implementation's o
 - **Combining results:** the draft says only that repeated applications are
   `COMPLETED` if all of them completed. Here, any other mix in which something was
   delivered is `PARTIAL`, and an earlier `NOT_ATTEMPTED` is superseded once the skill runs.
+- **Retries:** a retry of the same work isn't a new application. Its status replaces the
+  failed one, and usage counts every try.
+- **`recordedAt`** repeats the timestamp of the status the record was sent with, so a
+  record left over from before a crash can be recognised.
 
 ## Not implemented
 

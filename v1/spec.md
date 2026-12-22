@@ -113,6 +113,7 @@ the most recent record.
 | Field | Type | Required | Description |
 | :-- | :-- | :-- | :-- |
 | `skillOutcomes` | array of SkillOutcome | Yes | The skills applied to the task so far. An empty array means none. |
+| `recordedAt` | string | No | The timestamp of the status the record was published with, in ISO 8601. |
 
 SkillOutcome:
 
@@ -153,6 +154,9 @@ When the extension is active for a task, the agent:
    The outcome was valid when it was recorded, and the record must stay complete.
 7. MUST reference in `artifactIds` only artifacts of the same task.
 8. MUST NOT report a negative, infinite or NaN quantity.
+9. SHOULD set `recordedAt` to the timestamp of the status it publishes the record with.
+   If something else writes a later status, such as the SDK after a crash, the two
+   differ, which shows that the record is not the final outcome.
 
 A skill applied more than once is reported as one entry. Its quantities are summed and
 its artifacts are joined. Its status is combined in order of application:
@@ -164,9 +168,12 @@ its artifacts are joined. Its status is combined in order of application:
 | `FAILED` | `NOT_ATTEMPTED` | `FAILED` |
 | any other pair | | `PARTIAL` |
 
-As a result, a skill is `COMPLETED` only if every attempt completed. An agent that
-retries the same piece of work MAY report the retry's result in place of the failed
-attempt, because the retry is not a new application.
+As a result, a skill is `COMPLETED` only if every application completed.
+
+A retry of the same piece of work is not a new application. The agent MAY report the
+retry's status in place of the failed one. It MUST still add the usage of every try,
+because `usageQuantities` says how much work was done and `status` says how it ended.
+[`vectors/retry.json`](vectors/retry.json) has examples.
 
 ### 5.4 Independence from task state
 
@@ -184,6 +191,9 @@ does not change task lifecycle semantics.
    makes the totals of the rest unreliable.
 4. A value elsewhere in the metadata, such as a number JSON cannot represent, MUST NOT
    cause the record to be rejected.
+5. If a task's `recordedAt` differs from its status timestamp, or the status has none,
+   the record is stale. It still holds what the agent reported before that status, and a
+   skill missing from it is unknown. An unreadable `recordedAt` is treated as absent.
 
 ## 7. Metering
 
@@ -202,7 +212,14 @@ A consumer SHOULD check entries against the Agent Card that was live when the ta
 started, not the current one. An entry whose skill or unit that card does not declare
 SHOULD be kept and marked unverifiable, not rejected. Because records are cumulative,
 a consumer SHOULD keep only the latest record per task, so reading a task twice never
-counts it twice.
+counts it twice. It SHOULD count a task only once it has ended, and MUST NOT let a
+record from before the end replace the one from the end.
+
+Usage and status can be priced separately. For example, at 1.00 for each `search` and
+0.50 for `COMPLETED`, a search whose result was lost costs 1.00. If a retry searches
+again and succeeds, the task costs 2.50. If the retry only sends the saved result, it
+costs 1.50. A task has one status per skill, so a fee for each result needs a unit of
+its own.
 
 ## 8. Security considerations
 

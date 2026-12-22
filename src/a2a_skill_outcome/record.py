@@ -12,6 +12,7 @@ from google.protobuf import json_format
 from google.protobuf.struct_pb2 import Struct
 
 RECORD_KEY = "skillOutcomes"
+RECORDED_AT_KEY = "recordedAt"
 
 
 class SkillOutcomeError(ValueError):
@@ -58,12 +59,23 @@ class SkillOutcome:
         completed. An earlier NOT_ATTEMPTED was never an application, so it is
         superseded once the skill runs.
         """
+        return self._add(later, _combine(self.status, later.status))
+
+    def retried(self, retry: SkillOutcome) -> SkillOutcome:
+        """Combine with a retry of the same piece of work.
+
+        A retry is not a new application, so its status stands alone. Usage is
+        still summed, because the work of both tries was done.
+        """
+        return self._add(retry, retry.status)
+
+    def _add(self, later: SkillOutcome, status: OutcomeStatus) -> SkillOutcome:
         usage = dict(self.usage)
         for unit, quantity in later.usage.items():
             usage[unit] = usage.get(unit, 0) + quantity
         return SkillOutcome(
             skill_id=self.skill_id,
-            status=_combine(self.status, later.status),
+            status=status,
             artifact_ids=tuple(dict.fromkeys(self.artifact_ids + later.artifact_ids)),
             usage=usage,
         )
@@ -101,9 +113,17 @@ class SkillOutcome:
         return cls(data.get("skillId", ""), status, tuple(artifact_ids), usage)
 
 
-def dump_record(outcomes: Iterable[SkillOutcome]) -> dict[str, Any]:
-    """Return the value stored under the extension URI in metadata."""
-    return {RECORD_KEY: [outcome.to_dict() for outcome in outcomes]}
+def dump_record(
+    outcomes: Iterable[SkillOutcome], recorded_at: str | None = None
+) -> dict[str, Any]:
+    """Return the value stored under the extension URI in metadata.
+
+    `recorded_at` is the timestamp of the status published with the record.
+    """
+    record: dict[str, Any] = {RECORD_KEY: [outcome.to_dict() for outcome in outcomes]}
+    if recorded_at:
+        record[RECORDED_AT_KEY] = recorded_at
+    return record
 
 
 def parse_record(value: Any) -> list[SkillOutcome]:

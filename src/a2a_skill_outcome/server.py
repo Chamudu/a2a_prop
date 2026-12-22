@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Mapping
+from datetime import datetime, timezone
 from typing import Any
 
 from a2a.helpers import new_task_from_user_message
@@ -11,6 +12,7 @@ from a2a.server.agent_execution import RequestContext
 from a2a.server.events import EventQueue
 from a2a.server.tasks import TaskUpdater
 from a2a.types import AgentCard, Message, Part, Task, TaskState
+from google.protobuf.timestamp_pb2 import Timestamp
 
 from a2a_skill_outcome.card import EXTENSION_URI, usage_units
 from a2a_skill_outcome.client import read_record
@@ -72,6 +74,11 @@ class SkillOutcomeUpdater(TaskUpdater):
         if gone := {o.skill_id for o in stored or []} - self._skills:
             logger.warning("Reported skills no longer on the card: %s", sorted(gone))
         self._outcomes = {o.skill_id: o for o in stored or []}
+        # Each skill's latest application, and the entry before it, so that a
+        # retry changes only that application. A stored record holds only the
+        # combined entry, so after a restart that counts as one application.
+        self._latest = dict(self._outcomes)
+        self._before: dict[str, SkillOutcome] = {}
         self._artifacts = {a.artifact_id for a in task.artifacts} if task else set()
         self.active = units is not None and (
             stored is not None or EXTENSION_URI in context.requested_extensions
@@ -90,7 +97,10 @@ class SkillOutcomeUpdater(TaskUpdater):
         """
         task = new_task_from_user_message(message)
         if self.active:
-            task.metadata.update({EXTENSION_URI: dump_record(self.outcomes)})
+            now = _timestamp()
+            task.status.timestamp.CopyFrom(now)
+            record = dump_record(self.outcomes, now.ToJsonString())
+            task.metadata.update({EXTENSION_URI: record})
         return task
 
     def record(
@@ -105,8 +115,26 @@ class SkillOutcomeUpdater(TaskUpdater):
         It is sent with the next status update.
         """
         new = self._checked(skill_id, status, artifact_ids, usage)
-        old = self._outcomes.get(skill_id)
-        self._outcomes[skill_id] = old.then(new) if old else new
+        if old := self._outcomes.get(skill_id):
+            self._before[skill_id] = old
+        self._set_latest(skill_id, new)
+
+    def retry(
+        self,
+        skill_id: str,
+        status: OutcomeStatus,
+        artifact_ids: Iterable[str] = (),
+        usage: Mapping[str, float] | None = None,
+    ) -> None:
+        """Record another try at the work last recorded for a skill.
+
+        The new status replaces that try's status, and usage is added to it.
+        Pass only what this try used: nothing, if it just sent a saved result.
+        """
+        new = self._checked(skill_id, status, artifact_ids, usage)
+        if not (last := self._latest.get(skill_id)):
+            raise SkillOutcomeError(f"{skill_id}: nothing to retry")
+        self._set_latest(skill_id, last.retried(new))
 
     def replace(
         self,
@@ -118,9 +146,12 @@ class SkillOutcomeUpdater(TaskUpdater):
         """Overwrite a skill's entry with new totals.
 
         Use this to report progress within one application, such as PARTIAL
-        now and COMPLETED later.
+        now and COMPLETED later. Usage recorded before is dropped, so pass the
+        total. For another try after a failure, use `retry()`.
         """
-        self._outcomes[skill_id] = self._checked(skill_id, status, artifact_ids, usage)
+        new = self._checked(skill_id, status, artifact_ids, usage)
+        self._before.pop(skill_id, None)
+        self._set_latest(skill_id, new)
 
     async def add_artifact(
         self,
@@ -142,10 +173,21 @@ class SkillOutcomeUpdater(TaskUpdater):
         metadata: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
-        """Publish a status update that carries the record."""
+        """Publish a status update that carries the record.
+
+        The record repeats the status timestamp. If something else changes the
+        status later, the two differ, which shows that the record is stale.
+        """
         if self.active:
-            metadata = {**(metadata or {}), EXTENSION_URI: dump_record(self.outcomes)}
+            timestamp = _timestamp(timestamp).ToJsonString()
+            record = dump_record(self.outcomes, timestamp)
+            metadata = {**(metadata or {}), EXTENSION_URI: record}
         await super().update_status(state, message, timestamp, metadata, **kwargs)
+
+    def _set_latest(self, skill_id: str, latest: SkillOutcome) -> None:
+        self._latest[skill_id] = latest
+        before = self._before.get(skill_id)
+        self._outcomes[skill_id] = before.then(latest) if before else latest
 
     def _checked(
         self,
@@ -167,3 +209,14 @@ class SkillOutcomeUpdater(TaskUpdater):
                 f"{skill_id}: not artifacts of this task: {sorted(missing)}"
             )
         return outcome
+
+
+def _timestamp(value: str | None = None) -> Timestamp:
+    """Return an ISO 8601 time, or the current time, as the SDK would store it."""
+    stamp = Timestamp()
+    stamp.FromDatetime(
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if value
+        else datetime.now(timezone.utc)
+    )
+    return stamp

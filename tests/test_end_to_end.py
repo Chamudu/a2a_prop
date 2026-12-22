@@ -25,6 +25,7 @@ from a2a_skill_outcome import (
     SkillOutcomeError,
     SkillOutcomeUpdater,
     declare,
+    is_stale,
     read_record,
 )
 
@@ -102,8 +103,8 @@ async def test_canceled_task_keeps_the_record(connect):
     assert statuses(task) == {"flight-search": C, "book-hotel": N}
 
 
-async def test_known_gap_sdk_crash_event_has_no_record(connect):
-    """The SDK writes FAILED itself if the executor raises. See the README."""
+async def test_crash_leaves_the_last_record_marked_stale(connect):
+    """The SDK writes FAILED itself if the executor raises, without a record."""
     client = await connect()
     events = []
     with pytest.raises(Exception):  # noqa: B017
@@ -114,8 +115,51 @@ async def test_known_gap_sdk_crash_event_has_no_record(connect):
     )
     task = await client.get_task(GetTaskRequest(id=task_id))
     assert task.status.state == TaskState.TASK_STATE_FAILED
-    # The stored task still has the last record the agent published.
+    # The stored task still has the last record the agent published. The flight
+    # search was delivered, but nothing is known about the hotel.
     assert statuses(task) == {"flight-search": C}
+    assert is_stale(task) is True
+
+
+@pytest.mark.parametrize("text", ["go", "hotel full", "which hotel"])
+async def test_a_record_the_agent_sent_with_the_status_is_not_stale(connect, text):
+    client = await connect()
+    last = (await send(client, request(text), opt_in()))[-1]
+    task = await client.get_task(GetTaskRequest(id=last.status_update.task_id))
+    assert is_stale(task) is False
+
+
+async def test_a_crash_before_any_status_is_stale_too():
+    task = updater().new_task(request("hi", "t", "c").message)
+    assert is_stale(task) is False
+    task.status.state = TaskState.TASK_STATE_FAILED
+    task.status.timestamp.GetCurrentTime()
+    assert is_stale(task) is True
+
+
+async def test_a_timestamp_the_agent_passes_is_used():
+    u = updater()
+    at = "2026-12-22T10:00:00+05:30"
+    await u.update_status(TaskState.TASK_STATE_WORKING, timestamp=at)
+    (event,) = await published(u)
+    assert event.status.timestamp.ToJsonString() == "2026-12-22T04:30:00Z"
+    assert event.metadata[EXTENSION_URI]["recordedAt"] == "2026-12-22T04:30:00Z"
+
+
+@pytest.mark.parametrize("recorded_at", [None, "yesterday", 5])
+def test_staleness_is_unknown_without_a_usable_time(recorded_at):
+    task = stored({"skillOutcomes": [], "recordedAt": recorded_at})
+    task.status.timestamp.GetCurrentTime()
+    assert is_stale(task) is None
+    assert read_record(task) == []
+
+
+def test_staleness_is_unknown_without_a_record():
+    assert is_stale(Task()) is None
+
+
+def test_a_status_without_a_time_makes_the_record_stale():
+    assert is_stale(stored({"recordedAt": "2026-12-22T04:30:00Z"})) is True
 
 
 @pytest.mark.parametrize(
