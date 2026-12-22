@@ -2,13 +2,18 @@
 
 What testing this reference implementation of
 [A2A issue #2670](https://github.com/a2aproject/A2A/issues/2670) turned up, as of
-21 December 2026. Each finding says how it was found, the answer chosen, and how
+22 December 2026. Each finding says how it was found, the answer chosen, and how
 that answer was tested.
 
 **Short version:** the proposal works as an extension on today's SDKs, across three
 languages and four delivery methods, and passes the official conformance kit exactly as
 the plain SDK agent does. Eight questions about the draft need an answer before two
 implementations would agree with each other. [`v1/spec.md`](v1/spec.md) proposes answers.
+
+> **Correction (22 December 2026):** until this version, the demo gateway checked a
+> blocking call against the Agent Card from the end of the call, not from when the task
+> was created. It also counted unfinished tasks, and missed a task whose client left
+> before the end. These and other cases are listed under "Bugs found and fixed".
 
 > **Correction (21 December 2026):** an earlier version of this file said
 > `test_declare_rejects_bad_units` covered rejecting string and non-string units. Those
@@ -18,7 +23,7 @@ implementations would agree with each other. [`v1/spec.md`](v1/spec.md) proposes
 
 | Area | Result |
 | --- | --- |
-| Test suite, `a2a-sdk` 1.4.1, Python 3.13 | 159 passed. An earlier 75-test version passed 8 repeat runs with no flakiness |
+| Test suite, `a2a-sdk` 1.4.1, Python 3.13 | 207 passed, and the same on 1.0.3, 1.2.0 and 1.3.1. An earlier 75-test version passed 8 repeat runs with no flakiness |
 | Bindings: JSON-RPC, HTTP+JSON, gRPC, push notifications | Record arrives on each |
 | Pause for input, cancel, cancel mid-run, second subscriber | Record is kept |
 | Server restart with a SQLite task store | Record is kept |
@@ -36,6 +41,12 @@ implementations would agree with each other. [`v1/spec.md`](v1/spec.md) proposes
 | Official conformance kit (`a2a-tck` at `5e6f37c`), its own Python agent | Same 7 failures, 205 passes and 51 skips with the extension off, declared, or sending a record on every response |
 | Metering gateway (`interop/gateway.py`) in front of the demo agent | Totals per skill are correct, and re-reading a task doesn't count it twice |
 
+**Counting accuracy** (22 December 2026): 2,000 tasks over real HTTP, with a random mix of
+retries, failures, re-reads, immediate replies and clients that left early. The gateway
+counted all 3,228 searches and all 1,637 completed outcomes. The version before this one
+counted 983 searches. With crashes added to the mix it counted 87% of the searches, for
+the reasons under "Not done".
+
 An earlier version with 52 tests also passed on Python 3.10. The current suite has only run on 3.13.
 
 Cost per status update: 0.04 ms and about 560 bytes for 3 skills, 9 ms and 159 KB
@@ -50,9 +61,9 @@ These affect any implementation, in core or as an extension.
 The draft says a skill is `COMPLETED` only if *every* application completed. A skill
 that fails once and succeeds on retry is therefore `PARTIAL`, though the client got everything.
 
-- **Answer here:** follow the draft in `record()`. `replace()` lets an agent overwrite the entry when it knows it was a retry.
-- **Tested:** `test_status_of_repeated_applications`, `test_record_accumulates_and_replace_overwrites`.
-- **Suggestion:** say that a retry of the same work is not a new application.
+- **Answer here:** follow the draft in `record()`. `retry()` replaces only the failed status and adds the usage of every try. Work and success can then be priced separately.
+- **Tested:** `tests/test_retry.py`, with shared cases in `v1/vectors/retry.json`.
+- **Suggestion:** say that a retry of the same work is not a new application, and that usage still counts every try.
 
 ### 2. Most mixed results are undefined
 
@@ -95,9 +106,9 @@ This was raised on the issue. A skill missing from the record could be read as "
 If the agent's code raises, the Python SDK writes `FAILED` itself and the agent cannot
 add a record. That breaks "must be set on every terminal status".
 
-- **Answer here:** the stored task keeps the last record the agent published, so publish after each skill. Agents should catch their own errors, as the dice example does.
-- **Tested:** `test_known_gap_sdk_crash_event_has_no_record`, and a tool that raises in `interop/official_samples.py`.
-- **Suggestion:** a core implementation should have the SDK copy the last record onto a status it writes itself.
+- **Answer here:** the stored task keeps the last record the agent published, so publish after each skill. `recordedAt` repeats the timestamp of the status the record was sent with, so `is_stale()` can tell that a later status is not the agent's. Agents should still catch their own errors, as the dice example does.
+- **Tested:** `test_crash_leaves_the_last_record_marked_stale`, and a tool that raises in `interop/official_samples.py`.
+- **Suggestion:** apply the rule only to statuses the agent writes, so a final status without a record means unknown. If an SDK copies the last record, the copy needs its own time. A2A 1.1's `generation` would order this better than a clock.
 
 ### 7. Extension activation and metering pull against each other
 
@@ -123,6 +134,14 @@ Every status repeats the whole record. This is simple and robust, and costs litt
 | Cancelling early, or before outcomes were published, lost them | `new_task()` starts with an empty record, and the example cancels through the running updater | `test_cancel_while_running_reports_everything_done` |
 | `declare(card, {"a": "search"})` declared six one-letter units | Reject strings and non-string units | `test_declare_rejects_bad_units` |
 | `update_status` dropped parameters a later SDK might add | Pass them on | `test_parameters_added_by_a_later_sdk_are_passed_on` |
+| A retry through `replace()` lost the usage of the failed try, and of earlier work under the same skill | Add `retry()` | `tests/test_retry.py` |
+| After a crash, the old record looked final | Add `recordedAt` and `is_stale()` | `test_crash_leaves_the_last_record_marked_stale` |
+| Gateway: a blocking call was checked against the card from its end | Read the card before forwarding the request | `test_a_card_change_mid_task_is_metered_against_the_start_card` |
+| Gateway: unfinished tasks were counted | Count a task once it ends | `test_paused_task_is_counted_once_it_ends` |
+| Gateway: a task was missed if its client left early, never came back, or the agent crashed | Ask the agent for tasks whose end was not seen | `test_a_client_that_never_comes_back_is_still_metered`, `test_a_crash_is_counted_and_marked_stale` |
+| Gateway: a late, older event replaced the final record | Ignore it | `test_a_late_older_event_does_not_replace_the_final_record` |
+| Gateway: tasks without a record were invisible, and List Tasks was not read | List them as unreported, and read lists | `test_a_task_without_a_record_is_listed_as_unreported`, `test_records_in_a_task_list_are_read` |
+| Gateway: an absurd quantity crashed the ledger | Flag it instead of counting it | `test_an_absurd_quantity_is_flagged_not_counted` |
 | The SDK requirement was stricter than needed | Lowered from 1.4.1 to 1.0.3 | The version runs above |
 
 The cancel fix relies on the updater being in the same process. On another replica,
@@ -142,7 +161,8 @@ and 25 are prime. The `break` is outside the `if`, so only division by 2 is trie
 ```
 
 Tested on every integer from -5 to 1999: 697 wrong answers before, none after. A search of
-the repository's issues found no existing report. It has not been reported.
+the repository's issues found no existing report. It is now reported as
+[a2a-samples#808](https://github.com/a2aproject/a2a-samples/issues/808).
 
 It also shows why an outcome is only a claim: this agent would report `COMPLETED` with a wrong answer.
 
@@ -152,6 +172,8 @@ It also shows why an outcome is only a claim: this agent would report `COMPLETED
 - **The kit's 7 failures** are in its own agent on SDK 1.4.1: missing Agent Card cache headers and some error codes. They were not investigated further.
 - **Samples that need an API key** were not run with a real model.
 - **The `A2A-Skill-Outcome` header and card snapshots** are not implemented. Both are still under discussion.
+- **Crashes can still lose work.** Outcomes recorded since the last status update are gone, and when a blocking call crashes the error reply has no task ID, so the gateway never learns of the task. An agent that catches its own errors avoids both.
+- **The demo gateway** covers one agent, keeps its ledger in memory, and reads only the public Agent Card, so a skill found only on the extended card is flagged rather than counted.
 - **The extension URI** is a placeholder until the proposal publishes one.
 
 ## Run it again
