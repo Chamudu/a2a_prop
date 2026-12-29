@@ -6,6 +6,7 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import reduce
 from typing import Any
 
 from google.protobuf import json_format
@@ -13,6 +14,7 @@ from google.protobuf.struct_pb2 import Struct
 
 RECORD_KEY = "skillOutcomes"
 RECORDED_AT_KEY = "recordedAt"
+WORK_KEY = "work"
 
 
 class SkillOutcomeError(ValueError):
@@ -26,6 +28,10 @@ class OutcomeStatus(str, Enum):
     PARTIAL = "SKILL_OUTCOME_STATUS_PARTIAL"
     FAILED = "SKILL_OUTCOME_STATUS_FAILED"
     NOT_ATTEMPTED = "SKILL_OUTCOME_STATUS_NOT_ATTEMPTED"
+
+
+# How many applications of a skill have each status.
+Work = dict[OutcomeStatus, int]
 
 
 @dataclass(frozen=True)
@@ -59,17 +65,10 @@ class SkillOutcome:
         completed. An earlier NOT_ATTEMPTED was never an application, so it is
         superseded once the skill runs.
         """
-        return self._add(later, _combine(self.status, later.status))
+        return self.plus(later, _combine(self.status, later.status))
 
-    def retried(self, retry: SkillOutcome) -> SkillOutcome:
-        """Combine with a retry of the same piece of work.
-
-        A retry is not a new application, so its status stands alone. Usage is
-        still summed, because the work of both tries was done.
-        """
-        return self._add(retry, retry.status)
-
-    def _add(self, later: SkillOutcome, status: OutcomeStatus) -> SkillOutcome:
+    def plus(self, later: SkillOutcome, status: OutcomeStatus) -> SkillOutcome:
+        """Sum the usage and join the artifacts of both, with the given status."""
         usage = dict(self.usage)
         for unit, quantity in later.usage.items():
             usage[unit] = usage.get(unit, 0) + quantity
@@ -114,15 +113,26 @@ class SkillOutcome:
 
 
 def dump_record(
-    outcomes: Iterable[SkillOutcome], recorded_at: str | None = None
+    outcomes: Iterable[SkillOutcome],
+    recorded_at: str | None = None,
+    work: Mapping[str, Work] | None = None,
 ) -> dict[str, Any]:
     """Return the value stored under the extension URI in metadata.
 
     `recorded_at` is the timestamp of the status published with the record.
+    `work` counts each skill's applications by status, for a retry in a later
+    message. A skill applied once is left out, since its status says the same.
     """
     record: dict[str, Any] = {RECORD_KEY: [outcome.to_dict() for outcome in outcomes]}
     if recorded_at:
         record[RECORDED_AT_KEY] = recorded_at
+    counts = {
+        skill_id: {status.name.lower(): n for status, n in counts.items() if n}
+        for skill_id, counts in (work or {}).items()
+        if sum(counts.values()) > 1
+    }
+    if counts:
+        record[WORK_KEY] = counts
     return record
 
 
@@ -134,6 +144,34 @@ def parse_record(value: Any) -> list[SkillOutcome]:
     if len({o.skill_id for o in outcomes}) != len(outcomes):
         raise SkillOutcomeError("a skillId is listed more than once")
     return outcomes
+
+
+def parse_work(value: Any, outcome: SkillOutcome) -> Work:
+    """Return the counts stored with a record for one skill.
+
+    If they are missing, malformed or do not match the outcome's status, the
+    outcome counts as one application.
+    """
+    try:
+        counts = {
+            OutcomeStatus[name.upper()]: int(n)
+            for name, n in value[WORK_KEY][outcome.skill_id].items()
+            if n >= 1
+        }
+        if status_of(counts) is outcome.status:
+            return counts
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        pass
+    return {outcome.status: 1}
+
+
+def status_of(work: Work) -> OutcomeStatus:
+    """Combine the statuses of a skill's applications into one.
+
+    Raises:
+        TypeError: There are no applications.
+    """
+    return reduce(_combine, (status for status in OutcomeStatus if work.get(status)))
 
 
 def struct_get(struct: Struct, key: str) -> Any:

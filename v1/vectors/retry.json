@@ -1,5 +1,5 @@
 {
-  "description": "One skill recorded in steps (Section 5.3). `apply` is a new application. `retry` is another try at the work of the step before it: its status replaces that step's status, and usage is always added. Usage is what that step alone used.",
+  "description": "One skill recorded in steps (Section 5.3). `apply` is a new application. `retry` is another try at an application that has not completed: its status replaces that application's status, and usage is always added. `was` is the status that application had. Without it, failed work is retried first, then partial work. `message` ends the message and starts the next one in the same task, so only what was published is left. Usage is what that step alone used.",
   "cases": [
     {
       "name": "work done, then the result is lost",
@@ -55,6 +55,88 @@
         { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
         { "op": "retry", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
         { "op": "retry", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 3 } }
+    },
+    {
+      "name": "every failed application is retried, in one message",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 4 } }
+    },
+    {
+      "name": "one failed application, retried in a later message",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 2 } },
+        { "op": "message" },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 3 } }
+    },
+    {
+      "name": "two failed applications, one retried in a later message",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "message" },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_PARTIAL", "usage": { "search": 3 } }
+    },
+    {
+      "name": "two failed applications, both retried in a later message",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "message" },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 4 } }
+    },
+    {
+      "name": "completed and failed, retried in a later message",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } },
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "message" },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 3 } }
+    },
+    {
+      "name": "partial and failed, retried in a later message",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_PARTIAL", "usage": { "search": 1 } },
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "message" },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_PARTIAL", "usage": { "search": 3 } }
+    },
+    {
+      "name": "a message after every step",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_PARTIAL", "usage": { "search": 1 } },
+        { "op": "message" },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 0 } },
+        { "op": "message" },
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "message" },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 1 } }
+      ],
+      "result": { "status": "SKILL_OUTCOME_STATUS_COMPLETED", "usage": { "search": 3 } }
+    },
+    {
+      "name": "partial work retried before failed work",
+      "steps": [
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_PARTIAL", "usage": { "search": 1 } },
+        { "op": "apply", "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 1 } },
+        { "op": "retry", "status": "SKILL_OUTCOME_STATUS_FAILED", "was": "SKILL_OUTCOME_STATUS_PARTIAL", "usage": { "search": 1 } }
       ],
       "result": { "status": "SKILL_OUTCOME_STATUS_FAILED", "usage": { "search": 3 } }
     }

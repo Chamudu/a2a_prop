@@ -39,7 +39,20 @@
       "required": ["skillOutcomes"],
       "properties": {
         "skillOutcomes": { "type": "array", "items": { "$ref": "#/$defs/skillOutcome" } },
-        "recordedAt": { "type": "string", "format": "date-time" }
+        "recordedAt": { "type": "string", "format": "date-time" },
+        "work": {
+          "description": "Per skillId, how many applications have each status.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "completed": { "type": "integer", "minimum": 0 },
+              "partial": { "type": "integer", "minimum": 0 },
+              "failed": { "type": "integer", "minimum": 0 },
+              "not_attempted": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
       }
     },
     "params": {
