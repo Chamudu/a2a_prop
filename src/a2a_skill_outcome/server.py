@@ -20,10 +20,26 @@ from a2a_skill_outcome.record import (
     OutcomeStatus,
     SkillOutcome,
     SkillOutcomeError,
+    Work,
     dump_record,
+    parse_work,
+    status_of,
+    struct_get,
 )
 
 logger = logging.getLogger(__name__)
+
+_RETRY_ORDER = (
+    OutcomeStatus.FAILED,
+    OutcomeStatus.PARTIAL,
+    OutcomeStatus.NOT_ATTEMPTED,
+)
+_TERMINAL = {
+    TaskState.TASK_STATE_COMPLETED,
+    TaskState.TASK_STATE_FAILED,
+    TaskState.TASK_STATE_CANCELED,
+    TaskState.TASK_STATE_REJECTED,
+}
 
 
 class SkillOutcomeUpdater(TaskUpdater):
@@ -74,11 +90,10 @@ class SkillOutcomeUpdater(TaskUpdater):
         if gone := {o.skill_id for o in stored or []} - self._skills:
             logger.warning("Reported skills no longer on the card: %s", sorted(gone))
         self._outcomes = {o.skill_id: o for o in stored or []}
-        # Each skill's latest application, and the entry before it, so that a
-        # retry changes only that application. A stored record holds only the
-        # combined entry, so after a restart that counts as one application.
-        self._latest = dict(self._outcomes)
-        self._before: dict[str, SkillOutcome] = {}
+        # How many applications of each skill have each status, because a retry
+        # cannot be worked out from the combined status alone.
+        value = struct_get(task.metadata, EXTENSION_URI) if task and stored else None
+        self._work = {o.skill_id: parse_work(value, o) for o in stored or []}
         self._artifacts = {a.artifact_id for a in task.artifacts} if task else set()
         self.active = units is not None and (
             stored is not None or EXTENSION_URI in context.requested_extensions
@@ -115,9 +130,11 @@ class SkillOutcomeUpdater(TaskUpdater):
         It is sent with the next status update.
         """
         new = self._checked(skill_id, status, artifact_ids, usage)
-        if old := self._outcomes.get(skill_id):
-            self._before[skill_id] = old
-        self._set_latest(skill_id, new)
+        work = self._work.setdefault(skill_id, {})
+        old = self._outcomes.get(skill_id)
+        if old and old.status is OutcomeStatus.NOT_ATTEMPTED:
+            work.clear()  # Never an application, so running the skill supersedes it.
+        self._add(new, work)
 
     def retry(
         self,
@@ -125,16 +142,28 @@ class SkillOutcomeUpdater(TaskUpdater):
         status: OutcomeStatus,
         artifact_ids: Iterable[str] = (),
         usage: Mapping[str, float] | None = None,
+        *,
+        was: OutcomeStatus | None = None,
     ) -> None:
-        """Record another try at the work last recorded for a skill.
+        """Record another try at work that a skill has not completed.
 
-        The new status replaces that try's status, and usage is added to it.
-        Pass only what this try used: nothing, if it just sent a saved result.
+        The new status replaces the status of one earlier application, and usage
+        is added. Pass only what this try used: nothing, if it just sent a saved
+        result. Retry only work that is unfinished: retrying work that already
+        completed would hide another failure.
+
+        `was` is the status the work had before. It matters only if the skill has
+        both failed and partial work. By default, failed work is retried first.
         """
         new = self._checked(skill_id, status, artifact_ids, usage)
-        if not (last := self._latest.get(skill_id)):
+        work = self._work.get(skill_id, {})
+        unfinished = [s for s in _RETRY_ORDER if work.get(s)]
+        if was is None and unfinished:
+            was = unfinished[0]
+        if was not in unfinished:
             raise SkillOutcomeError(f"{skill_id}: nothing to retry")
-        self._set_latest(skill_id, last.retried(new))
+        work[was] -= 1
+        self._add(new, work)
 
     def replace(
         self,
@@ -150,8 +179,8 @@ class SkillOutcomeUpdater(TaskUpdater):
         total. For another try after a failure, use `retry()`.
         """
         new = self._checked(skill_id, status, artifact_ids, usage)
-        self._before.pop(skill_id, None)
-        self._set_latest(skill_id, new)
+        self._work[skill_id] = {status: 1}
+        self._outcomes[skill_id] = new
 
     async def add_artifact(
         self,
@@ -180,14 +209,17 @@ class SkillOutcomeUpdater(TaskUpdater):
         """
         if self.active:
             timestamp = _timestamp(timestamp).ToJsonString()
-            record = dump_record(self.outcomes, timestamp)
+            # No message can follow a terminal status, so nothing can be retried.
+            work = None if state in _TERMINAL else self._work
+            record = dump_record(self.outcomes, timestamp, work)
             metadata = {**(metadata or {}), EXTENSION_URI: record}
         await super().update_status(state, message, timestamp, metadata, **kwargs)
 
-    def _set_latest(self, skill_id: str, latest: SkillOutcome) -> None:
-        self._latest[skill_id] = latest
-        before = self._before.get(skill_id)
-        self._outcomes[skill_id] = before.then(latest) if before else latest
+    def _add(self, new: SkillOutcome, work: Work) -> None:
+        work[new.status] = work.get(new.status, 0) + 1
+        if old := self._outcomes.get(new.skill_id):
+            new = old.plus(new, status_of(work))
+        self._outcomes[new.skill_id] = new
 
     def _checked(
         self,

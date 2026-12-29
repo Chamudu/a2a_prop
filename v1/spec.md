@@ -114,6 +114,7 @@ the most recent record.
 | :-- | :-- | :-- | :-- |
 | `skillOutcomes` | array of SkillOutcome | Yes | The skills applied to the task so far. An empty array means none. |
 | `recordedAt` | string | No | The timestamp of the status the record was published with, in ISO 8601. |
+| `work` | object | No | For the agent's own use, while the task is open. See "Retries" in Section 5.3. |
 
 SkillOutcome:
 
@@ -170,9 +171,22 @@ its artifacts are joined. Its status is combined in order of application:
 
 As a result, a skill is `COMPLETED` only if every application completed.
 
+#### Retries
+
 A retry of the same piece of work is not a new application. The agent MAY report the
 retry's status in place of the failed one. It MUST still add the usage of every try,
 because `usageQuantities` says how much work was done and `status` says how it ended.
+
+The combined status alone is not enough to do this. If two applications failed and one
+is retried successfully, the skill is `PARTIAL`, but if only one had failed, it is
+`COMPLETED`. Both start from the same entry: `FAILED`. The agent therefore needs to know
+how many applications have each status, also when the retry comes in a later message.
+
+An agent MAY keep these counts in `work`, for example
+`{"flight-search": {"completed": 1, "failed": 2}}`, with the keys `completed`,
+`partial`, `failed` and `not_attempted`. It SHOULD leave `work` out of a record with a
+terminal status, because no retry can follow. Clients MUST NOT meter by `work`.
+
 [`vectors/retry.json`](vectors/retry.json) has examples.
 
 ### 5.4 Independence from task state

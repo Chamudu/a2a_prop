@@ -2,13 +2,17 @@
 
 What testing this reference implementation of
 [A2A issue #2670](https://github.com/a2aproject/A2A/issues/2670) turned up, as of
-22 December 2026. Each finding says how it was found, the answer chosen, and how
+29 December 2026. Each finding says how it was found, the answer chosen, and how
 that answer was tested.
 
 **Short version:** the proposal works as an extension on today's SDKs, across three
 languages and four delivery methods, and passes the official conformance kit exactly as
 the plain SDK agent does. Eight questions about the draft need an answer before two
 implementations would agree with each other. [`v1/spec.md`](v1/spec.md) proposes answers.
+
+> **Correction (29 December 2026):** until this version, `retry()` could report the wrong
+> status when a skill had more than one application. Usage was not affected. See "Bugs
+> found and fixed".
 
 > **Correction (22 December 2026):** until this version, the demo gateway checked a
 > blocking call against the Agent Card from the end of the call, not from when the task
@@ -23,7 +27,7 @@ implementations would agree with each other. [`v1/spec.md`](v1/spec.md) proposes
 
 | Area | Result |
 | --- | --- |
-| Test suite, `a2a-sdk` 1.4.1, Python 3.13 | 207 passed, and the same on 1.0.3, 1.2.0 and 1.3.1. An earlier 75-test version passed 8 repeat runs with no flakiness |
+| Test suite, `a2a-sdk` 1.4.1, Python 3.13 | 226 passed, and the same on 1.0.3, 1.2.0 and 1.3.1. An earlier 75-test version passed 8 repeat runs with no flakiness |
 | Bindings: JSON-RPC, HTTP+JSON, gRPC, push notifications | Record arrives on each |
 | Pause for input, cancel, cancel mid-run, second subscriber | Record is kept |
 | Server restart with a SQLite task store | Record is kept |
@@ -62,6 +66,7 @@ The draft says a skill is `COMPLETED` only if *every* application completed. A s
 that fails once and succeeds on retry is therefore `PARTIAL`, though the client got everything.
 
 - **Answer here:** follow the draft in `record()`. `retry()` replaces only the failed status and adds the usage of every try. Work and success can then be priced separately.
+- **Not enough on its own:** two failed searches and one failed search give the same entry, `FAILED`, but one successful retry makes the first `PARTIAL` and the second `COMPLETED`. An agent that resumes a task from its last record can't tell them apart. The record here therefore counts applications by status while the task is open.
 - **Tested:** `tests/test_retry.py`, with shared cases in `v1/vectors/retry.json`.
 - **Suggestion:** say that a retry of the same work is not a new application, and that usage still counts every try.
 
@@ -135,6 +140,7 @@ Every status repeats the whole record. This is simple and robust, and costs litt
 | `declare(card, {"a": "search"})` declared six one-letter units | Reject strings and non-string units | `test_declare_rejects_bad_units` |
 | `update_status` dropped parameters a later SDK might add | Pass them on | `test_parameters_added_by_a_later_sdk_are_passed_on` |
 | A retry through `replace()` lost the usage of the failed try, and of earlier work under the same skill | Add `retry()` | `tests/test_retry.py` |
+| A retry changed the status of the wrong work. In a later message, one success hid every earlier failure (`COMPLETED`, not `PARTIAL`). In the same message, retrying several failures left `PARTIAL`, not `COMPLETED`. Usage was right. The first case was [reported by Staceymoe](https://github.com/a2aproject/A2A/issues/2670#issuecomment-8134073072) and [extended by DeepNeuron](https://github.com/a2aproject/A2A/issues/2670#issuecomment-8134291014) | Count each skill's applications by status, and keep the counts with the task while it is open | `tests/test_retry.py` |
 | After a crash, the old record looked final | Add `recordedAt` and `is_stale()` | `test_crash_leaves_the_last_record_marked_stale` |
 | Gateway: a blocking call was checked against the card from its end | Read the card before forwarding the request | `test_a_card_change_mid_task_is_metered_against_the_start_card` |
 | Gateway: unfinished tasks were counted | Count a task once it ends | `test_paused_task_is_counted_once_it_ends` |
