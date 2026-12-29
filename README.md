@@ -53,8 +53,9 @@ await updater.complete()
 - `record()` adds one application of a skill to any earlier ones.
 - `retry()` records another try at failed work: the new status replaces the failed
   one, and usage is added. It also works in a later message of the same task. Don't use
-  it for work that already completed. If a skill has both failed and partial work, pass
-  `was=` to say which kind is retried.
+  it for work that already completed: it raises `SkillOutcomeError` if nothing is
+  unfinished, and otherwise hides another failure. If a skill has both failed and partial
+  work, pass `was=` to say which kind is retried.
 - `replace()` overwrites the entry with new totals, for progress within a single application.
 - All are sent with the next status update. Call `start_work()` to publish at once.
 - In `cancel()`, reuse the running updater if there is one, as the example does.
