@@ -14,6 +14,7 @@ from google.protobuf.struct_pb2 import Struct
 
 RECORD_KEY = "skillOutcomes"
 RECORDED_AT_KEY = "recordedAt"
+TASK_STATE_KEY = "taskState"
 WORK_KEY = "work"
 
 
@@ -115,17 +116,21 @@ class SkillOutcome:
 def dump_record(
     outcomes: Iterable[SkillOutcome],
     recorded_at: str | None = None,
+    task_state: str | None = None,
     work: Mapping[str, Work] | None = None,
 ) -> dict[str, Any]:
     """Return the value stored under the extension URI in metadata.
 
-    `recorded_at` is the timestamp of the status published with the record.
+    `recorded_at` and `task_state` are the timestamp and the state of the status
+    published with the record.
     `work` counts each skill's applications by status, for a retry in a later
     message. A skill applied once is left out, since its status says the same.
     """
     record: dict[str, Any] = {RECORD_KEY: [outcome.to_dict() for outcome in outcomes]}
     if recorded_at:
         record[RECORDED_AT_KEY] = recorded_at
+    if task_state:
+        record[TASK_STATE_KEY] = task_state
     counts = {
         skill_id: {status.name.lower(): n for status, n in counts.items() if n}
         for skill_id, counts in (work or {}).items()

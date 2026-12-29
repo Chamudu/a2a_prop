@@ -27,7 +27,7 @@ implementations would agree with each other. [`v1/spec.md`](v1/spec.md) proposes
 
 | Area | Result |
 | --- | --- |
-| Test suite, `a2a-sdk` 1.4.1, Python 3.13 | 226 passed, and the same on 1.0.3, 1.2.0 and 1.3.1. An earlier 75-test version passed 8 repeat runs with no flakiness |
+| Test suite, `a2a-sdk` 1.4.1, Python 3.13 | 228 passed, and the same on 1.0.3, 1.2.0 and 1.3.1. An earlier 75-test version passed 8 repeat runs with no flakiness |
 | Bindings: JSON-RPC, HTTP+JSON, gRPC, push notifications | Record arrives on each |
 | Pause for input, cancel, cancel mid-run, second subscriber | Record is kept |
 | Server restart with a SQLite task store | Record is kept |
@@ -111,9 +111,10 @@ This was raised on the issue. A skill missing from the record could be read as "
 If the agent's code raises, the Python SDK writes `FAILED` itself and the agent cannot
 add a record. That breaks "must be set on every terminal status".
 
-- **Answer here:** the stored task keeps the last record the agent published, so publish after each skill. `recordedAt` repeats the timestamp of the status the record was sent with, so `is_stale()` can tell that a later status is not the agent's. Agents should still catch their own errors, as the dice example does.
-- **Tested:** `test_crash_leaves_the_last_record_marked_stale`, and a tool that raises in `interop/official_samples.py`.
-- **Suggestion:** apply the rule only to statuses the agent writes, so a final status without a record means unknown. If an SDK copies the last record, the copy needs its own time. A2A 1.1's `generation` would order this better than a clock.
+- **Answer here:** the stored task keeps the last record the agent published, so publish after each skill. `taskState` repeats the state of the status the record was sent with, so `is_stale()` can tell that the task ended without the agent. Agents should still catch their own errors, as the dice example does.
+- **Why not the time:** an earlier version compared timestamps. A crash in the same instant as the last record, or a clock change, could make an old record look final, as [VoiceScapee pointed out](https://github.com/a2aproject/A2A/issues/2670#issuecomment-7998988381). A task that has ended can't change state again, so its state can't match by accident.
+- **Tested:** `test_crash_leaves_the_last_record_marked_stale`, `test_a_crash_at_the_same_moment_is_still_noticed`, and a tool that raises in `interop/official_samples.py`.
+- **Suggestion:** apply the rule only to statuses the agent writes, so a final status without a record means unknown. If an SDK copies the last record, the copy must show the state it was recorded in, or it looks final. A2A 1.1's `generation` could also order this, but a clock is not reliable enough.
 
 ### 7. Extension activation and metering pull against each other
 
@@ -141,7 +142,7 @@ Every status repeats the whole record. This is simple and robust, and costs litt
 | `update_status` dropped parameters a later SDK might add | Pass them on | `test_parameters_added_by_a_later_sdk_are_passed_on` |
 | A retry through `replace()` lost the usage of the failed try, and of earlier work under the same skill | Add `retry()` | `tests/test_retry.py` |
 | A retry changed the status of the wrong work. In a later message, one success hid every earlier failure (`COMPLETED`, not `PARTIAL`). In the same message, retrying several failures left `PARTIAL`, not `COMPLETED`. Usage was right. The first case was [reported by Staceymoe](https://github.com/a2aproject/A2A/issues/2670#issuecomment-8134073072) and [extended by DeepNeuron](https://github.com/a2aproject/A2A/issues/2670#issuecomment-8134291014) | Count each skill's applications by status, and keep the counts with the task while it is open | `tests/test_retry.py` |
-| After a crash, the old record looked final | Add `recordedAt` and `is_stale()` | `test_crash_leaves_the_last_record_marked_stale` |
+| After a crash, the old record looked final | Add `is_stale()`, which first compared times and now compares states | `test_crash_leaves_the_last_record_marked_stale`, `test_a_crash_at_the_same_moment_is_still_noticed` |
 | Gateway: a blocking call was checked against the card from its end | Read the card before forwarding the request | `test_a_card_change_mid_task_is_metered_against_the_start_card` |
 | Gateway: unfinished tasks were counted | Count a task once it ends | `test_paused_task_is_counted_once_it_ends` |
 | Gateway: a task was missed if its client left early, never came back, or the agent crashed | Ask the agent for tasks whose end was not seen | `test_a_client_that_never_comes_back_is_still_metered`, `test_a_crash_is_counted_and_marked_stale` |

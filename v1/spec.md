@@ -113,7 +113,8 @@ the most recent record.
 | Field | Type | Required | Description |
 | :-- | :-- | :-- | :-- |
 | `skillOutcomes` | array of SkillOutcome | Yes | The skills applied to the task so far. An empty array means none. |
-| `recordedAt` | string | No | The timestamp of the status the record was published with, in ISO 8601. |
+| `recordedAt` | string | No | The timestamp of the status the record was published with, in ISO 8601. For information only. |
+| `taskState` | string | No | The `TaskState` of the status the record was published with, for example `TASK_STATE_WORKING`. |
 | `work` | object | No | For the agent's own use, while the task is open. See "Retries" in Section 5.3. |
 
 SkillOutcome:
@@ -155,9 +156,9 @@ When the extension is active for a task, the agent:
    The outcome was valid when it was recorded, and the record must stay complete.
 7. MUST reference in `artifactIds` only artifacts of the same task.
 8. MUST NOT report a negative, infinite or NaN quantity.
-9. SHOULD set `recordedAt` to the timestamp of the status it publishes the record with.
-   If something else writes a later status, such as the SDK after a crash, the two
-   differ, which shows that the record is not the final outcome.
+9. SHOULD set `taskState` to the state, and `recordedAt` to the timestamp, of the status
+   it publishes the record with. If something else ends the task, such as the SDK after a
+   crash, the states differ, which shows that the record is not the final outcome.
 
 A skill applied more than once is reported as one entry. Its quantities are summed and
 its artifacts are joined. Its status is combined in order of application:
@@ -205,9 +206,11 @@ does not change task lifecycle semantics.
    makes the totals of the rest unreliable.
 4. A value elsewhere in the metadata, such as a number JSON cannot represent, MUST NOT
    cause the record to be rejected.
-5. If a task's `recordedAt` differs from its status timestamp, or the status has none,
-   the record is stale. It still holds what the agent reported before that status, and a
-   skill missing from it is unknown. An unreadable `recordedAt` is treated as absent.
+5. If a record's `taskState` differs from the state of its task, the record is stale. It
+   still holds what the agent reported before that status, and a skill missing from it is
+   unknown. Without a known `taskState`, it is unknown whether the record is stale. A
+   client SHOULD NOT decide this from `recordedAt`, because two times can be equal by
+   accident.
 
 ## 7. Metering
 

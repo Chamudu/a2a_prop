@@ -114,7 +114,8 @@ class SkillOutcomeUpdater(TaskUpdater):
         if self.active:
             now = _timestamp()
             task.status.timestamp.CopyFrom(now)
-            record = dump_record(self.outcomes, now.ToJsonString())
+            state = TaskState.Name(task.status.state)
+            record = dump_record(self.outcomes, now.ToJsonString(), state)
             task.metadata.update({EXTENSION_URI: record})
         return task
 
@@ -204,14 +205,15 @@ class SkillOutcomeUpdater(TaskUpdater):
     ) -> None:
         """Publish a status update that carries the record.
 
-        The record repeats the status timestamp. If something else changes the
-        status later, the two differ, which shows that the record is stale.
+        The record repeats the task state. If something else changes the state
+        later, the two differ, which shows that the record is stale.
         """
         if self.active:
             timestamp = _timestamp(timestamp).ToJsonString()
             # No message can follow a terminal status, so nothing can be retried.
             work = None if state in _TERMINAL else self._work
-            record = dump_record(self.outcomes, timestamp, work)
+            name = TaskState.Name(state)
+            record = dump_record(self.outcomes, timestamp, name, work)
             metadata = {**(metadata or {}), EXTENSION_URI: record}
         await super().update_status(state, message, timestamp, metadata, **kwargs)
 
