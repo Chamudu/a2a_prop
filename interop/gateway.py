@@ -66,7 +66,7 @@ class Entry:
     card: AgentCard
     record: list[SkillOutcome] | None = None
     ended: bool = False
-    stale: bool = False
+    stale: bool | None = False  # None if the record does not say.
 
 
 @dataclass
@@ -86,7 +86,7 @@ class Ledger:
         card: AgentCard,
         state: TaskState,
         record: list[SkillOutcome] | None,
-        stale: bool,
+        stale: bool | None,
     ) -> None:
         """Keep what one response says about a task."""
         entry = self.tasks.setdefault(task_id, Entry(card))
@@ -94,6 +94,8 @@ class Ledger:
         if entry.ended and not ended:
             return  # An older event that arrived late.
         if record is not None:
+            if stale is None and entry.ended and entry.record is not None:
+                stale = entry.stale  # Already settled when the end was seen.
             entry.record, entry.stale = record, stale
         elif ended and not entry.ended:
             entry.stale = entry.record is not None
@@ -123,6 +125,9 @@ class Ledger:
             "usage": json.loads(json.dumps(usage)),
             "unverifiable": flags,
             "stale": [t for t, e in ended.items() if e.stale],
+            "staleUnknown": [
+                t for t, e in ended.items() if e.record is not None and e.stale is None
+            ],
             "unreported": [t for t, e in ended.items() if e.record is None],
             "rejectedRecords": self.rejected,
         }
@@ -164,10 +169,12 @@ def build_gateway(
     def note(event: StreamResponse, card: AgentCard) -> None:
         source = event.task if event.HasField("task") else event.status_update
         task_id = event.task.id or event.status_update.task_id
-        record, stale = None, False
+        record: list[SkillOutcome] | None = None
+        stale: bool | None = False  # A status update carries its own record.
         try:
             record = read_record(event)
-            stale = event.HasField("task") and is_stale(event.task) is True
+            if event.HasField("task"):
+                stale = is_stale(event.task)
         except SkillOutcomeError:
             ledger.rejected += 1
         if task_id:

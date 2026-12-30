@@ -27,7 +27,7 @@ implementations would agree with each other. [`v1/spec.md`](v1/spec.md) proposes
 
 | Area | Result |
 | --- | --- |
-| Test suite, `a2a-sdk` 1.4.1, Python 3.13 | 228 passed, and the same on 1.0.3, 1.2.0 and 1.3.1. An earlier 75-test version passed 8 repeat runs with no flakiness |
+| Test suite, `a2a-sdk` 1.4.1, Python 3.13 | 231 passed, and the same on 1.0.3, 1.2.0 and 1.3.1. An earlier 75-test version passed 8 repeat runs with no flakiness |
 | Bindings: JSON-RPC, HTTP+JSON, gRPC, push notifications | Record arrives on each |
 | Pause for input, cancel, cancel mid-run, second subscriber | Record is kept |
 | Server restart with a SQLite task store | Record is kept |
@@ -147,6 +147,7 @@ Every status repeats the whole record. This is simple and robust, and costs litt
 | Gateway: unfinished tasks were counted | Count a task once it ends | `test_paused_task_is_counted_once_it_ends` |
 | Gateway: a task was missed if its client left early, never came back, or the agent crashed | Ask the agent for tasks whose end was not seen | `test_a_client_that_never_comes_back_is_still_metered`, `test_a_crash_is_counted_and_marked_stale` |
 | Gateway: a late, older event replaced the final record | Ignore it | `test_a_late_older_event_does_not_replace_the_final_record` |
+| Gateway: a record without `taskState`, from an older version, was counted as if it were final | List the task under `staleUnknown` | `test_an_ended_task_whose_record_has_no_state_is_listed_as_unknown` |
 | Gateway: tasks without a record were invisible, and List Tasks was not read | List them as unreported, and read lists | `test_a_task_without_a_record_is_listed_as_unreported`, `test_records_in_a_task_list_are_read` |
 | Gateway: an absurd quantity crashed the ledger | Flag it instead of counting it | `test_an_absurd_quantity_is_flagged_not_counted` |
 | The SDK requirement was stricter than needed | Lowered from 1.4.1 to 1.0.3 | The version runs above |

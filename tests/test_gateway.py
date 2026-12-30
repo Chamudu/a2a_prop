@@ -156,6 +156,7 @@ async def test_a_crash_is_counted_and_marked_stale(gateway):
     totals = await ledger_of(http)
     assert totals["usage"] == {"flight-search": {"COMPLETED": {"search": 1}}}
     assert (totals["tasks"], len(totals["stale"])) == (1, 1)
+    assert totals["staleUnknown"] == []
 
 
 async def test_known_gap_a_crash_in_a_blocking_call_is_not_seen(gateway):
@@ -215,6 +216,28 @@ async def test_an_end_without_a_record_keeps_the_last_one_as_stale():
     )
     assert totals["usage"] == {"flight-search": {"COMPLETED": {"search": 1}}}
     assert (totals["stale"], totals["unreported"]) == (["t"], [])
+
+
+async def test_an_ended_task_whose_record_has_no_state_is_listed_as_unknown():
+    """Agents on an older version do not send `taskState`."""
+    old, new = task_json("FAILED", [SEARCH], "old"), task_json("FAILED", [], "new")
+    new["metadata"][EXTENSION_URI]["taskState"] = "TASK_STATE_FAILED"
+    no_record = task_json("FAILED", task_id="none")
+    totals = await replay({"tasks": [old, new, no_record]})
+    assert (totals["staleUnknown"], totals["stale"]) == (["old"], [])
+    assert totals["usage"] == {"flight-search": {"COMPLETED": {"search": 1}}}
+
+
+@pytest.mark.parametrize("crashed", [True, False])
+async def test_reading_a_task_again_does_not_make_a_known_end_unknown(crashed):
+    task = task_json("FAILED", [SEARCH])
+    end = {"taskId": "t", "contextId": "c", "status": task["status"]}
+    if not crashed:
+        end["metadata"] = task["metadata"]
+    totals = await replay(
+        {"task": task_json("WORKING", [SEARCH])}, {"statusUpdate": end}, {"task": task}
+    )
+    assert (totals["stale"], totals["staleUnknown"]) == (["t"] if crashed else [], [])
 
 
 async def test_records_in_a_task_list_are_read(gateway):
