@@ -40,6 +40,7 @@
       "properties": {
         "skillOutcomes": { "type": "array", "items": { "$ref": "#/$defs/skillOutcome" } },
         "recordedAt": { "type": "string", "format": "date-time" },
+        "taskState": { "type": "string", "pattern": "^TASK_STATE_[A-Z_]+$" },
         "work": {
           "description": "Per skillId, how many applications have each status.",
           "type": "object",

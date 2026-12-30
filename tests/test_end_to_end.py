@@ -133,7 +133,17 @@ async def test_a_crash_before_any_status_is_stale_too():
     task = updater().new_task(request("hi", "t", "c").message)
     assert is_stale(task) is False
     task.status.state = TaskState.TASK_STATE_FAILED
-    task.status.timestamp.GetCurrentTime()
+    assert is_stale(task) is True
+
+
+@pytest.mark.parametrize("state", ["SUBMITTED", "WORKING", "INPUT_REQUIRED"])
+def test_a_crash_at_the_same_moment_is_still_noticed(state):
+    """The time of the record can equal the time of the crash."""
+    at = "2026-12-29T04:30:00Z"
+    record = {"skillOutcomes": [], "recordedAt": at, "taskState": f"TASK_STATE_{state}"}
+    task = stored(record)
+    task.status.state = TaskState.TASK_STATE_FAILED
+    task.status.timestamp.FromJsonString(at)
     assert is_stale(task) is True
 
 
@@ -146,20 +156,16 @@ async def test_a_timestamp_the_agent_passes_is_used():
     assert event.metadata[EXTENSION_URI]["recordedAt"] == "2026-12-22T04:30:00Z"
 
 
-@pytest.mark.parametrize("recorded_at", [None, "yesterday", 5])
-def test_staleness_is_unknown_without_a_usable_time(recorded_at):
-    task = stored({"skillOutcomes": [], "recordedAt": recorded_at})
-    task.status.timestamp.GetCurrentTime()
+@pytest.mark.parametrize("state", [None, "TASK_STATE_UNHEARD_OF", 2])
+def test_staleness_is_unknown_without_a_known_state(state):
+    task = stored({"skillOutcomes": [], "taskState": state})
+    task.status.state = TaskState.TASK_STATE_FAILED
     assert is_stale(task) is None
     assert read_record(task) == []
 
 
 def test_staleness_is_unknown_without_a_record():
     assert is_stale(Task()) is None
-
-
-def test_a_status_without_a_time_makes_the_record_stale():
-    assert is_stale(stored({"recordedAt": "2026-12-22T04:30:00Z"})) is True
 
 
 @pytest.mark.parametrize(
